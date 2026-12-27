@@ -47,6 +47,7 @@ const el = {
   btnQuickCatDelete: document.getElementById('btn-quick-cat-delete'),
   starPicker: document.getElementById('star-picker'),
   goalTargetDate: document.getElementById('goal-target-date'),
+  goalTargetAge: document.getElementById('goal-target-age'),
   goalAchievedDate: document.getElementById('goal-achieved-date'),
   goalAchieved: document.getElementById('goal-achieved'),
   goalMemo: document.getElementById('goal-memo'),
@@ -183,14 +184,31 @@ function renderCountdownBadge(goal) {
     return `<span class="countdown-pill done">達成</span>`;
   }
   const info = formatDurationText(goal.targetDate);
-  if (!info) return '';
-  if (info.diff < 0) return `<span class="countdown-pill overdue">${info.text}超過</span>`;
-  if (info.diff === 0) return `<span class="countdown-pill soon">今日まで</span>`;
-  if (info.diff <= 14) return `<span class="countdown-pill soon">あと${info.text}</span>`;
-  return `<span class="countdown-pill">あと${info.text}</span>`;
+  if (info) {
+    if (info.diff < 0) return `<span class="countdown-pill overdue">${info.text}超過</span>`;
+    if (info.diff === 0) return `<span class="countdown-pill soon">今日まで</span>`;
+    if (info.diff <= 14) return `<span class="countdown-pill soon">あと${info.text}</span>`;
+    return `<span class="countdown-pill">あと${info.text}</span>`;
+  }
+  const targetAge = Number(goal.targetAge);
+  const birthYear = parseInt(state.settings.birthYear, 10);
+  if (targetAge > 0 && birthYear >= 1920 && birthYear <= 2025) {
+    const currentAge = new Date().getFullYear() - birthYear;
+    const diffYears = targetAge - currentAge;
+    if (diffYears > 0) return `<span class="countdown-pill">あと約${diffYears}年</span>`;
+    if (diffYears === 0) return `<span class="countdown-pill soon">今年(${targetAge}歳)</span>`;
+    return `<span class="countdown-pill overdue">${Math.abs(diffYears)}年超過</span>`;
+  }
+  return '';
 }
 
 function getDecadeLabel(goal) {
+  const targetAge = Number(goal.targetAge);
+  if (targetAge > 0) {
+    if (targetAge < 10) return '10歳未満';
+    const decade = Math.floor(targetAge / 10) * 10;
+    return `${decade}代`;
+  }
   if (!goal.targetDate) return '時期未設定';
   const targetYear = parseInt(goal.targetDate.slice(0, 4), 10);
   if (!targetYear) return '時期未設定';
@@ -204,6 +222,16 @@ function getDecadeLabel(goal) {
   return `${targetYear}年`;
 }
 
+function getEffectiveSortDate(goal) {
+  if (goal.targetDate) return goal.targetDate;
+  const targetAge = Number(goal.targetAge);
+  const birthYear = parseInt(state.settings.birthYear, 10);
+  if (targetAge > 0 && birthYear >= 1920 && birthYear <= 2025) {
+    return `${birthYear + targetAge}-12-31`;
+  }
+  return '';
+}
+
 function getSortedGoals(goals) {
   const copy = [...goals];
   switch (state.settings.sortBy) {
@@ -211,10 +239,12 @@ function getSortedGoals(goals) {
       return copy.sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0) || (a.order ?? 0) - (b.order ?? 0));
     case 'date':
       return copy.sort((a, b) => {
-        if (!a.targetDate && !b.targetDate) return (a.order ?? 0) - (b.order ?? 0);
-        if (!a.targetDate) return 1;
-        if (!b.targetDate) return -1;
-        return a.targetDate.localeCompare(b.targetDate);
+        const da = getEffectiveSortDate(a);
+        const db = getEffectiveSortDate(b);
+        if (!da && !db) return (a.order ?? 0) - (b.order ?? 0);
+        if (!da) return 1;
+        if (!db) return -1;
+        return da.localeCompare(db);
       });
     case 'title':
       return copy.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ja'));
@@ -243,6 +273,13 @@ function buildGoalRowHtml(goal, displayNum, showCategoryTag = false) {
     ? `<span class="goal-achieved-date">✓ ${formatDateSlash(goal.achievedDate || goal.targetDate)}</span>`
     : `<span>-</span>`;
 
+  const hasAge = Number(goal.targetAge) > 0;
+  const targetDisplay = goal.targetDate
+    ? `<span>${formatDateSlash(goal.targetDate)}</span>${hasAge ? `<span class="goal-age-tag">${Number(goal.targetAge)}歳</span>` : ''}`
+    : hasAge
+      ? `<span class="goal-age-tag">${Number(goal.targetAge)}歳まで</span>`
+      : `<span>-</span>`;
+
   return `
     <article class="goal-row" data-id="${goal.id}">
       <div class="goal-info">
@@ -256,7 +293,7 @@ function buildGoalRowHtml(goal, displayNum, showCategoryTag = false) {
         <div class="goal-meta-bottom">
           <div class="goal-stars" aria-label="重要度${goal.stars}">${renderStars(goal.stars)}</div>
           <div class="goal-dates">
-            <span>${formatDateSlash(goal.targetDate)}</span>
+            ${targetDisplay}
             ${achievedText}
             ${renderCountdownBadge(goal)}
           </div>
@@ -452,6 +489,7 @@ function openGoalModal(goalId) {
   populateCategorySelect(existing ? existing.categoryId : state.categories[0]?.id);
   setPickerStars(existing ? existing.stars : 3);
   el.goalTargetDate.value = existing?.targetDate || '';
+  el.goalTargetAge.value = existing?.targetAge ? String(existing.targetAge) : '';
   el.goalAchieved.checked = Boolean(existing?.achieved);
   el.goalAchievedDate.value = existing?.achievedDate || '';
   el.goalMemo.value = existing?.memo || '';
@@ -483,12 +521,16 @@ async function handleSaveGoal() {
   const achievedDate = achieved ? el.goalAchievedDate.value || todayIso() : null;
   const now = Date.now();
 
+  const parsedAge = parseInt(el.goalTargetAge.value, 10);
+  const targetAge = Number.isFinite(parsedAge) && parsedAge > 0 ? parsedAge : null;
+
   const goal = {
     id: existing ? existing.id : `goal-${now}-${Math.random().toString(36).slice(2, 6)}`,
     title,
     categoryId: el.goalCategory.value || state.categories[0]?.id || 'cat-self',
     stars: state.editingStars,
     targetDate: el.goalTargetDate.value || '',
+    targetAge,
     achieved,
     achievedDate,
     memo: el.goalMemo.value.trim(),

@@ -136,14 +136,22 @@
             <input id="goal-target-date" type="date" />
           </div>
           <div class="field">
-            <label for="goal-achieved-date">達成日</label>
-            <input id="goal-achieved-date" type="date" />
+            <label for="goal-target-age">目標年齢</label>
+            <div class="age-input-wrap">
+              <input id="goal-target-age" type="number" min="1" max="120" inputmode="numeric" placeholder="例：35" />
+              <span class="age-unit">歳</span>
+            </div>
           </div>
         </div>
 
         <div class="field toggle-field">
           <label for="goal-achieved">達成済みにする</label>
           <input id="goal-achieved" type="checkbox" class="ios-switch" />
+        </div>
+
+        <div class="field">
+          <label for="goal-achieved-date">達成日</label>
+          <input id="goal-achieved-date" type="date" />
         </div>
 
         <div class="field">

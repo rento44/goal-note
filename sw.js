@@ -1,4 +1,4 @@
-const CACHE_NAME = 'goal-note-pwa-v13';
+const CACHE_NAME = 'goal-note-pwa-v14';
 const ASSETS = [
   './',
   './index.html',
