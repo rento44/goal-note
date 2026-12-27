@@ -1,14 +1,14 @@
-const CACHE_NAME = 'goal-note-pwa-v10';
+const CACHE_NAME = 'goal-note-pwa-v13';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './db.js',
   './app.js',
-  './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './manifest.webmanifest?v=2',
+  './icons/icon-192.png?v=2',
+  './icons/icon-512.png?v=2',
+  './icons/apple-touch-icon.png?v=2'
 ];
 
 self.addEventListener('install', (event) => {
